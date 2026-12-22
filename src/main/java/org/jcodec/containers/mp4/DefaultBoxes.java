@@ -16,6 +16,7 @@ import org.jcodec.containers.mp4.boxes.FileTypeBox;
 import org.jcodec.containers.mp4.boxes.GenericMediaInfoBox;
 import org.jcodec.containers.mp4.boxes.HandlerBox;
 import org.jcodec.containers.mp4.boxes.IListBox;
+import org.jcodec.containers.mp4.boxes.ItemProtectionBox;
 import org.jcodec.containers.mp4.boxes.KeysBox;
 import org.jcodec.containers.mp4.boxes.LoadSettingsBox;
 import org.jcodec.containers.mp4.boxes.MediaBox;
@@ -89,7 +90,7 @@ public class DefaultBoxes extends Boxes {
         mappings.put("skip", NodeBox.class);
         mappings.put(MetaBox.fourcc(), MetaBox.class);
         mappings.put(DataRefBox.fourcc(), DataRefBox.class);
-        mappings.put("ipro", NodeBox.class);
+        mappings.put(ItemProtectionBox.fourcc(), ItemProtectionBox.class);
         mappings.put("sinf", NodeBox.class);
         mappings.put(ChunkOffsets64Box.fourcc(), ChunkOffsets64Box.class);
         mappings.put(SoundMediaHeaderBox.fourcc(), SoundMediaHeaderBox.class);
