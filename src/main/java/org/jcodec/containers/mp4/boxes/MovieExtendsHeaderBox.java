@@ -16,7 +16,7 @@ public class MovieExtendsHeaderBox extends FullBox {
         super(atom);
     }
 
-    private int fragmentDuration;
+    private long fragmentDuration;
 
     public static String fourcc() {
         return "mehd";
@@ -25,25 +25,28 @@ public class MovieExtendsHeaderBox extends FullBox {
     @Override
     public void parse(ByteBuffer input) {
         super.parse(input);
-        fragmentDuration = input.getInt();
+        fragmentDuration = version == 1 ? input.getLong() : input.getInt();
     }
 
     @Override
     protected void doWrite(ByteBuffer out) {
         super.doWrite(out);
-        out.putInt(fragmentDuration);
+        if (version == 1)
+            out.putLong(fragmentDuration);
+        else
+            out.putInt((int) fragmentDuration);
     }
     
     @Override
     public int estimateSize() {
-        return 16;
+        return version == 1 ? 20 : 16;
     }
 
-    public int getFragmentDuration() {
+    public long getFragmentDuration() {
         return fragmentDuration;
     }
 
-    public void setFragmentDuration(int fragmentDuration) {
+    public void setFragmentDuration(long fragmentDuration) {
         this.fragmentDuration = fragmentDuration;
     }
 
