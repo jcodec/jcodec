@@ -491,7 +491,8 @@ public class VPXMacroblock {
         skipFilter = skipFilter | decodePlaneTokens(4, VP8Util.PLANE.Y1, withY2, mbs, decoder, coefProbs);
         skipFilter = skipFilter | decodePlaneTokens(2, VP8Util.PLANE.U, false, mbs, decoder, coefProbs);
         skipFilter = skipFilter | decodePlaneTokens(2, VP8Util.PLANE.V, false, mbs, decoder, coefProbs);
-        skipFilter = !skipFilter;
+        // Intra 4x4 blocks still have prediction edges when all coefficients are zero.
+        skipFilter = withY2 && !skipFilter;
     }
 
     private boolean decodePlaneTokens(int dimentions, VP8Util.PLANE plane, boolean withY2, VPXMacroblock[][] mbs,
@@ -537,7 +538,8 @@ public class VPXMacroblock {
         private int col;
         private int row;
         private VP8Util.PLANE plane;
-        public BPredictionMode mode;
+        // Off-frame neighbors provide the DC context for key frame mode decoding.
+        public BPredictionMode mode = BPredictionMode.B_DC_PRED;
         public boolean someValuePresent;
         private short[] tokens;
         private VPXMacroblock self;
@@ -585,6 +587,7 @@ public class VPXMacroblock {
                         : pickDefaultPrediction(this.mode)[3 + 4 * 3];
             }
 
+            _predict = new short[16];
             AllIntraPred.bpred[this.mode.ordinal()].call(FullAccessIntArrPointer.toPointer(_predict), 4,
                     new ReadOnlyIntArrPointer(above, 1), new ReadOnlyIntArrPointer(left, 0));
         }
@@ -768,11 +771,8 @@ public class VPXMacroblock {
 
         private int DCTextra(VPXBooleanDecoder decoder, short p[]) {
             int v = 0;
-            int offset = 0;
-            do {
-                v += v + decoder.readBit(p[offset]);
-                offset++;
-            } while (p[offset] > 0);
+            for (short probability : p)
+                v = (v << 1) | decoder.readBit(probability);
             return v;
         }
 

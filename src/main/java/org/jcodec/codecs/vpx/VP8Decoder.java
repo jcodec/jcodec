@@ -98,7 +98,6 @@ public class VP8Decoder extends VideoDecoder {
         }
         int simpleFilter = headerDecoder.readBitEq();
         int filterLevel = headerDecoder.decodeInt(6);
-        int filterType = (filterLevel == 0) ? 0 : (simpleFilter > 0) ? 1 : 2;
         int sharpnessLevel = headerDecoder.decodeInt(3);
         int loopFilterDeltaFlag = headerDecoder.readBitEq();
         if(loopFilterDeltaFlag == 1) {
@@ -177,30 +176,24 @@ public class VP8Decoder extends VideoDecoder {
                 }
                 mb.quants = quants;
 
-                // Ref based filter level adjustment
-                if (loopFilterDeltaFlag != 0) {
-                    int level = filterLevel;
-                    level = level + refLoopFilterDeltas[0];
-                    level = MathUtil.clip(level,  0,  63);
-                    mb.filterLevel = level;
-                } else {
-                    mb.filterLevel = filterLevel;
-                }
-                
-                // Segment based filter level adjustment
+                int level = filterLevel;
                 if (segmentation != 0 && segmentBased != null && segmentBased.lf != null) {
-                    if (segmentBased.abs != 0) {
-                        mb.filterLevel = segmentBased.lf[mb.segment];
-                    } else {
-                        mb.filterLevel += segmentBased.lf[mb.segment];
-                        mb.filterLevel = MathUtil.clip(mb.filterLevel,  0,  63);
-                    }
+                    int segmentLevel = segmentBased.lf[mb.segment];
+                    level = MathUtil.clip(segmentBased.abs != 0 ? segmentLevel : level + segmentLevel, 0, 63);
                 }
 
                 if (macroBlockNoCoeffSkip > 0)
                     mb.skipCoeff = headerDecoder.readBit(probSkipFalse);
 
                 mb.lumaMode = headerDecoder.readTree(keyFrameYModeTree, keyFrameYModeProb);
+                // Apply intra reference and 4x4 mode deltas to the segment's level.
+                if (loopFilterDeltaFlag != 0) {
+                    level += refLoopFilterDeltas[0];
+                    if (mb.lumaMode == SubblockConstants.B_PRED)
+                        level += modeLoopFilterDeltas[0];
+                }
+                mb.filterLevel = MathUtil.clip(level, 0, 63);
+
                 // 1 is added to account for non-displayed framing macroblocks,
                 // which are used for prediction only.
                 if (mb.lumaMode == SubblockConstants.B_PRED) {
@@ -239,7 +232,9 @@ public class VP8Decoder extends VideoDecoder {
                         fixedMode = BPredictionMode.B_DC_PRED;
                         break;
                     }
-                    mb.lumaMode = edgeEmu(mb.lumaMode, mbCol, mbRow);
+                    // V_PRED and H_PRED use their own border samples (127 and 129).
+                    if (mb.lumaMode == SubblockConstants.TM_PRED)
+                        mb.lumaMode = edgeEmuTm(mb.lumaMode, mbCol, mbRow);
                     for (int x = 0; x < 4; x++)
                         for (int y = 0; y < 4; y++)
                             mb.ySubblocks[y][x].mode = fixedMode;
@@ -256,13 +251,10 @@ public class VP8Decoder extends VideoDecoder {
             }
         }
 
-        if (filterType > 0 && filterLevel != 0) {
-            if (filterType == 2) {
+        if (filterLevel > 0) {
+            if (simpleFilter == 0)
                 FilterUtil.loopFilterUV(mbs, sharpnessLevel, keyFrame);
-                FilterUtil.loopFilterY(mbs, sharpnessLevel, keyFrame);
-            } else if (filterType == 1) {
-                // loopFilterSimple(frame);
-            }
+            FilterUtil.loopFilterY(mbs, sharpnessLevel, keyFrame, simpleFilter != 0);
         }
 
         Picture p = Picture.createPicture(width, height, buffer, ColorSpace.YUV420);
@@ -277,19 +269,6 @@ public class VP8Decoder extends VideoDecoder {
             }
         }
         return p;
-    }
-    
-    private int edgeEmu(int mode, int mbCol, int mbRow) {
-        switch (mode) {
-        case SubblockConstants.V_PRED:
-            return mbRow == 0 ? SubblockConstants.DC_PRED : mode;
-        case SubblockConstants.H_PRED:
-            return mbCol == 0 ? SubblockConstants.DC_PRED : mode;
-        case SubblockConstants.TM_PRED:
-            return edgeEmuTm(mode, mbCol, mbRow);
-            default:
-                return mode;
-        }
     }
     
     private int edgeEmuTm(int mode, int mbCol, int mbRow) {
