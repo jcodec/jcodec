@@ -50,9 +50,18 @@ public class FilterUtil {
          * @edge limit at the edge
          */
         public boolean isFilterRequired(int interior, int edge) {
-            return ((abs(p0 - q0) << 2) + (abs(p1 - q1) >> 2)) <= edge && abs(p3 - p2) <= interior
+            return meetsEdgeLimit(edge) && abs(p3 - p2) <= interior
                     && abs(p2 - p1) <= interior && abs(p1 - p0) <= interior && abs(q3 - q2) <= interior
                     && abs(q2 - q1) <= interior && abs(q1 - q0) <= interior;
+        }
+
+        private boolean meetsEdgeLimit(int limit) {
+            return 2 * abs(p0 - q0) + (abs(p1 - q1) >> 1) <= limit;
+        }
+
+        void filterSimple(int edgeLimit) {
+            if (meetsEdgeLimit(edgeLimit))
+                adjust(true);
         }
 
         /**
@@ -84,53 +93,54 @@ public class FilterUtil {
             return seg;
         }
 
+        // Pixels are stored in row-major order. Cross a left edge along a row and a top edge along a column.
         public static Segment horizontal(Subblock right, Subblock left, int a) {
             Segment seg = new Segment();
-            seg.p0 = left.val[3 * 4 + a];
-            seg.p1 = left.val[2 * 4 + a];
-            seg.p2 = left.val[1 * 4 + a];
-            seg.p3 = left.val[0 * 4 + a];
-            seg.q0 = right.val[0 * 4 + a];
-            seg.q1 = right.val[1 * 4 + a];
-            seg.q2 = right.val[2 * 4 + a];
-            seg.q3 = right.val[3 * 4 + a];
+            seg.p0 = left.val[a * 4 + 3];
+            seg.p1 = left.val[a * 4 + 2];
+            seg.p2 = left.val[a * 4 + 1];
+            seg.p3 = left.val[a * 4 + 0];
+            seg.q0 = right.val[a * 4 + 0];
+            seg.q1 = right.val[a * 4 + 1];
+            seg.q2 = right.val[a * 4 + 2];
+            seg.q3 = right.val[a * 4 + 3];
             return seg;
         }
 
         public static Segment vertical(Subblock lower, Subblock upper, int a) {
             Segment seg = new Segment();
-            seg.p0 = upper.val[a * 4 + 3];
-            seg.p1 = upper.val[a * 4 + 2];
-            seg.p2 = upper.val[a * 4 + 1];
-            seg.p3 = upper.val[a * 4 + 0];
-            seg.q0 = lower.val[a * 4 + 0];
-            seg.q1 = lower.val[a * 4 + 1];
-            seg.q2 = lower.val[a * 4 + 2];
-            seg.q3 = lower.val[a * 4 + 3];
+            seg.p0 = upper.val[3 * 4 + a];
+            seg.p1 = upper.val[2 * 4 + a];
+            seg.p2 = upper.val[1 * 4 + a];
+            seg.p3 = upper.val[0 * 4 + a];
+            seg.q0 = lower.val[0 * 4 + a];
+            seg.q1 = lower.val[1 * 4 + a];
+            seg.q2 = lower.val[2 * 4 + a];
+            seg.q3 = lower.val[3 * 4 + a];
             return seg;
         }
 
         public void applyHorizontally(Subblock right, Subblock left, int a) {
-            left.val[3 * 4 + a] = this.p0;
-            left.val[2 * 4 + a] = this.p1;
-            left.val[1 * 4 + a] = this.p2;
-            left.val[0 * 4 + a] = this.p3;
-            right.val[0 * 4 + a] = this.q0;
-            right.val[1 * 4 + a] = this.q1;
-            right.val[2 * 4 + a] = this.q2;
-            right.val[3 * 4 + a] = this.q3;
+            left.val[a * 4 + 3] = this.p0;
+            left.val[a * 4 + 2] = this.p1;
+            left.val[a * 4 + 1] = this.p2;
+            left.val[a * 4 + 0] = this.p3;
+            right.val[a * 4 + 0] = this.q0;
+            right.val[a * 4 + 1] = this.q1;
+            right.val[a * 4 + 2] = this.q2;
+            right.val[a * 4 + 3] = this.q3;
 
         }
 
         public void applyVertically(Subblock lower, Subblock upper, int a) {
-            upper.val[a * 4 + 3] = this.p0;
-            upper.val[a * 4 + 2] = this.p1;
-            upper.val[a * 4 + 1] = this.p2;
-            upper.val[a * 4 + 0] = this.p3;
-            lower.val[a * 4 + 0] = this.q0;
-            lower.val[a * 4 + 1] = this.q1;
-            lower.val[a * 4 + 2] = this.q2;
-            lower.val[a * 4 + 3] = this.q3;
+            upper.val[3 * 4 + a] = this.p0;
+            upper.val[2 * 4 + a] = this.p1;
+            upper.val[1 * 4 + a] = this.p2;
+            upper.val[0 * 4 + a] = this.p3;
+            lower.val[0 * 4 + a] = this.q0;
+            lower.val[1 * 4 + a] = this.q1;
+            lower.val[2 * 4 + a] = this.q2;
+            lower.val[3 * 4 + a] = this.q3;
 
         }
 
@@ -367,6 +377,10 @@ public class FilterUtil {
     }
 
     public static void loopFilterY(VPXMacroblock[][] mbs, int sharpnessLevel, boolean keyFrame) {
+        loopFilterY(mbs, sharpnessLevel, keyFrame, false);
+    }
+
+    static void loopFilterY(VPXMacroblock[][] mbs, int sharpnessLevel, boolean keyFrame, boolean simple) {
         for (int y = 0; y < (mbs.length - 2); y++) {
             for (int x = 0; x < (mbs[0].length - 2); x++) {
                 VPXMacroblock rmb = mbs[y + 1][x + 1];
@@ -417,7 +431,10 @@ public class FilterUtil {
                             Subblock lsb = lmb.ySubblocks[b][3];
                             for (int a = 0; a < 4; a++) {
                                 Segment seg = horizontal(rsb, lsb, a);
-                                seg.filterMb(varianceThreshold, interiorLimit, edgeLimitMb);
+                                if (simple)
+                                    seg.filterSimple(edgeLimitMb);
+                                else
+                                    seg.filterMb(varianceThreshold, interiorLimit, edgeLimitMb);
                                 seg.applyHorizontally(rsb, lsb, a);
                             }
                         }
@@ -430,7 +447,10 @@ public class FilterUtil {
                                 Subblock rsb = rmb.ySubblocks[b][a];
                                 for (int c = 0; c < 4; c++) {
                                     Segment seg = horizontal(rsb, lsb, c);
-                                    seg.filterSb(varianceThreshold, interiorLimit, edgeLimitSb);
+                                    if (simple)
+                                        seg.filterSimple(edgeLimitSb);
+                                    else
+                                        seg.filterSb(varianceThreshold, interiorLimit, edgeLimitSb);
                                     seg.applyHorizontally(rsb, lsb, c);
                                 }
                             }
@@ -444,7 +464,10 @@ public class FilterUtil {
                             Subblock bsb = bmb.ySubblocks[0][b];
                             for (int a = 0; a < 4; a++) {
                                 Segment seg = vertical(bsb, tsb, a);
-                                seg.filterMb(varianceThreshold, interiorLimit, edgeLimitMb);
+                                if (simple)
+                                    seg.filterSimple(edgeLimitMb);
+                                else
+                                    seg.filterMb(varianceThreshold, interiorLimit, edgeLimitMb);
                                 seg.applyVertically(bsb, tsb, a);
                             }
                         }
@@ -457,7 +480,10 @@ public class FilterUtil {
                                 Subblock bsb = bmb.ySubblocks[a][b];
                                 for (int c = 0; c < 4; c++) {
                                     Segment seg = vertical(bsb, tsb, c);
-                                    seg.filterSb(varianceThreshold, interiorLimit, edgeLimitSb);
+                                    if (simple)
+                                        seg.filterSimple(edgeLimitSb);
+                                    else
+                                        seg.filterSb(varianceThreshold, interiorLimit, edgeLimitSb);
                                     seg.applyVertically(bsb, tsb, c);
                                 }
                             }
